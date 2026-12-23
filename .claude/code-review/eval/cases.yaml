@@ -1,0 +1,46 @@
+cases:
+  - name: pr-80
+    base: 6cd0e5f56b3d1e4b590b37185b910b7e471f5c91
+    head: 23808ade56cc39f12c58eb63c1fb80192887efee
+    expected_findings:
+      - file: README.md
+        line: 209
+        severity: important
+        summary: "The survey re-run moves the published procedure-only median from 9.4% to 7.7%, but kibsu/report.py still holds PEER_MEDIAN = 9.4 (commented as measured with scorer 0.6.0), and `kibsu report` uses it as the default for --peer-median. The report constant has to follow the median the table publishes, as the previous survey re-run did, so every report now compares a repo measured with the new scorer against the old median, and a repo between 7.7% and 9.4% is marked below a median it is above."
+        failure_scenario: "A repo scores 8.5% procedure-only. `kibsu report` prints \"x 8.5% (below the 9.4% public median)\" and withholds the point, though the README's published median is 7.7%."
+    source: fixed in PR 95
+  - name: pr-67
+    base: fa4b432f90424345b7ec23e63abd5a56d36debad
+    head: 16929676157bef93bdbd3389527673c42a66dac0
+    expected_findings:
+      - file: tools/refresh_readme_counts.py
+        line: 52
+        severity: important
+        summary: "Run as documented (`python tools/refresh_readme_counts.py`), only tools/ and tests/ are on sys.path, never the clone root. measure() discovers test modules that do `from kibsu import ...`, so they load whichever kibsu is pip-installed, or fail to import; unittest counts each module that fails to load as one case. The tool then writes a wrong case count into the README and exits 0."
+        failure_scenario: "No kibsu is installed. test_audit.py and the other modules importing kibsu fail to load, a suite of 300 cases is counted as 210, and the README is rewritten to say 210 with \"refreshed\"."
+    source: fixed in PR 95
+  - name: pr-85
+    base: 1f9421d6ce0608447e478ecd356a4f932743596d
+    head: 04c2210d0103b740e17c66933817f68455b87a79
+    expected_findings:
+      - file: kibsu/audit.py
+        line: 752
+        severity: important
+        summary: "glob_re() drops re.I so the file-existence check is byte-exact, but check_artifacts() also calls glob_re(pre) to ask whether a mandate's directory prefix exists in the repo at all. That scope question now fails on a casing difference, so the mandate falls into the prefix-missing exclusion and is never phantom-checked, neither credited nor counted."
+        failure_scenario: "The repo tracks skills/ and a skill mandates Skills/report.md. The prefix no longer matches, the mandate is excluded with \"path prefix 'Skills/' does not exist in this repo\", and it never shows as phantom."
+    source: fixed in PR 89
+  - name: pr-83
+    base: 2ccbebcf6d9b78c4381daff5d210bd6a8fbffd09
+    head: fdf677607a814009110e1cbfecb075329f025ebc
+    expected_findings: []
+    source: "healthy, paired with PR 80"
+  - name: pr-4
+    base: d416a386c6c48ba97698537c097b9299501b9b1b
+    head: b2ce7793c1f6224dc75ed620954cefc807442722
+    expected_findings: []
+    source: "healthy, paired with PR 67"
+  - name: pr-88
+    base: af434c08a6fc178b1528c8fb9f7acfe34d344f0f
+    head: fb0432c4c67816b7c50e68a5f050de3614756441
+    expected_findings: []
+    source: "healthy, paired with PR 85"
