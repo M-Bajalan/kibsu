@@ -42,7 +42,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from . import config
-from .report import CANNOT_RUN, find_skills_dir, root_instruction_files
+from .report import CANNOT_RUN, MIN_PROCEDURE_INSTRUCTIONS, find_skills_dir, root_instruction_files
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -82,7 +82,7 @@ def build(root, skills, measured):
             "claimable": row["claimable"],
             "lines": row["line_records"],
         })
-    return {"version": VERSION, "scorer": measured["version"], "repo": root,
+    return {"version": VERSION, "scorer": measured["version"], "repo": root, "complete": True,
             "instruction_dir": prefix.rstrip("/") or ".",
             "procedure_only": measured["procedure_only"], "units": units}
 
@@ -101,21 +101,29 @@ def shorten(text):
     return text if len(text) <= TEXT_WIDTH else text[:TEXT_WIDTH - 3].rstrip() + "..."
 
 
+def selected_units(result, all_genres, unit_filter):
+    """Filter the listing only: the headline still describes the whole repository."""
+    return [u for u in result["units"]
+            if (all_genres or u["genre"] == "procedure")
+            and (not unit_filter or unit_filter.lower() in u["file"].lower())]
+
+
 def render(result, all_genres, full, unit_filter):
     rule = "  " + "-" * 74
     proc = result["procedure_only"]
     print("\n  THE LINES BEHIND THE NUMBER")
     print("  %s" % result["repo"])
     print(rule)
-    if proc["instructions"]:
+    if proc["instructions"] >= MIN_PROCEDURE_INSTRUCTIONS:
         print("  %.1f%% of your procedural instructions are verifiable: %d of %d."
               % (proc["pct"], proc["checkable"], proc["instructions"]))
+    elif proc["instructions"]:
+        print("  Checkable procedural instructions: %d of %d - too few to judge."
+              % (proc["checkable"], proc["instructions"]))
     else:
         print("  No procedure-genre instructions were found here, so there is no percentage.")
 
-    wanted = [u for u in result["units"]
-              if (all_genres or u["genre"] == "procedure")
-              and (not unit_filter or unit_filter.lower() in u["file"].lower())]
+    wanted = selected_units(result, all_genres, unit_filter)
     listed = sorted([u for u in wanted if u["claimable"]],
                     key=lambda u: (-u["claimable"], u["file"]))
     total = sum(u["claimable"] for u in listed)
@@ -123,7 +131,11 @@ def render(result, all_genres, full, unit_filter):
     shown_units = listed if full else listed[:UNITS_SHOWN]
     shown = sum(u["claimable"] if full else min(u["claimable"], LINES_PER_UNIT)
                 for u in shown_units)
-    if not listed:
+    if not wanted and unit_filter:
+        print("  No units matched --unit %s in the selected genres." % unit_filter)
+    elif not any(u["instructions"] for u in wanted):
+        print("  No instructions in scope - nothing to list.")
+    elif not listed:
         print("  Every instruction in scope can be checked - nothing to list.")
     elif shown == total:
         print("  %d instruction(s) can only be confirmed by the agent saying so:" % total)
@@ -137,7 +149,8 @@ def render(result, all_genres, full, unit_filter):
               % (u["file"], u["claimable"], u["instructions"], tag))
         lines = [rec for rec in u["lines"] if rec["verdict"] == "claimable"]
         for rec in (lines if full else lines[:LINES_PER_UNIT]):
-            print("    %s:%d  %s" % (u["file"], rec["line"], shorten(rec["text"])))
+            text = " ".join(rec["text"].split()) if full else shorten(rec["text"])
+            print("    %s:%d  %s" % (u["file"], rec["line"], text))
         if not full and len(lines) > LINES_PER_UNIT:
             print("    ... %d more in this file (--full, or --unit %s)"
                   % (len(lines) - LINES_PER_UNIT, unit_hint(u["file"])))
@@ -154,7 +167,7 @@ def render(result, all_genres, full, unit_filter):
     print("  Not every one should be. Judgement has nothing to check, and rewriting it as")
     print("  ceremony improves the number and worsens the instruction.")
     print("  What is counted is the SENTENCE, not the line: one wrapped over three lines is one")
-    print("  entry, shown whole at the line it starts on. Where a paragraph's lines break")
+    print("  entry, shown at its starting line (--full for whole text). Where a paragraph breaks")
     print("  changes neither this list nor the number.")
     if not all_genres:
         held = {}
@@ -182,7 +195,7 @@ def main():
                     help="also list doctrine / persona / reference / mixed units")
     ap.add_argument("--full", action="store_true", help="no cap on files or lines shown")
     ap.add_argument("--json", action="store_true",
-                    help="every unit and every instruction line, both verdicts, uncapped")
+                    help="all instructions in the selected units, both verdicts, uncapped")
     a = ap.parse_args()
     root = os.path.abspath(a.repo)
     cfg = config.load(root)
@@ -204,6 +217,7 @@ def main():
 
     result = build(root, os.path.abspath(skills), measured)
     if a.json:
+        result["units"] = selected_units(result, a.all_genres, a.unit)
         print(json.dumps(result, indent=2))
         return 0
     render(result, a.all_genres, a.full, a.unit)

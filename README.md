@@ -214,8 +214,10 @@ path shape the scorer does not recognise. That one is in [Honest limits](#honest
 Only **procedure** units are listed by default. A doctrine unit's 0% is the genre working,
 and a list of its lines would read as a to-do list for the one change that makes things worse.
 The output says how many units were held back; `--all-genres` lists them, `--full` lifts the
-display caps, and `--json` carries every instruction with both verdicts, the reason for each,
-and the lines it starts and ends on.
+display caps and shows whole sentences. `--json` respects the same genre and `--unit` filters,
+but includes every instruction in the selected files, with its verdict, reasons and line range.
+Use `--all-genres --json` for the complete inventory. The headline always covers the repository;
+like `report`, it omits the percentage below 20 procedural instructions.
 
 ### Genres, and why they matter
 
@@ -395,8 +397,8 @@ One line rather than a heredoc, because a heredoc is a bash construct and this l
 to work in PowerShell too — a "verify it yourself" section that only verifies on Unix
 is half a claim.
 
-**It is small enough to actually read.** 6,644 lines across 15 files in `kibsu/`, plus
-7,217 lines of tests running 316 cases. That is an evening, not a quarter. Count it
+**It is small enough to actually read.** 6,659 lines across 15 files in `kibsu/`, plus
+7,272 lines of tests running 322 cases. That is an evening, not a quarter. Count it
 yourself rather than believing this paragraph — this is the third revision of these
 numbers to ship after the code had already grown past them ([#29](https://github.com/M-Bajalan/kibsu/issues/29)
 indexes the incident), so the commands below outrank the prose above them - and as of #29's fix the test
