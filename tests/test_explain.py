@@ -143,7 +143,8 @@ class ExplainTests(unittest.TestCase):
             self.assertIn(".claude/skills/deploy.md:%d" % file_line(DEPLOY, text), stdout)
             self.assertIn(text.lstrip("- "), stdout)
         self.assertNotIn("python build.py", stdout, "a checkable line is not on the to-do list")
-        self.assertIn("40.0%", stdout)
+        self.assertIn("too few to judge", stdout)
+        self.assertNotIn("%", stdout)
         self.assertIn("2 of 5", stdout)
         self.assertIn("Nothing was written to this repo", stdout)
         assert_repo_untouched(repo)
@@ -235,6 +236,60 @@ class ExplainTests(unittest.TestCase):
                       "a capped listing must not read as the whole of it")
         self.assertEqual(full.count("rules.md:"), 15)
         self.assertNotIn("Showing", full)
+
+    def test_no_matching_file_is_not_a_clean_bill_of_health(self):
+        repo = self._repo()
+        _, out, _ = run_tool("explain", repo, "--unit", "no-such-unit")
+        self.assertIn("No units matched", out)
+        self.assertNotIn("Every instruction", out)
+        filtered = self._json(repo, "--unit", "no-such-unit")
+        self.assertEqual(filtered["units"], [])
+        self.assertTrue(filtered["complete"])
+
+    def test_genre_and_case_filters_match_in_both_formats(self):
+        repo = self._repo()
+        self.assertEqual(len(self._json(repo)["units"]), 1)
+        for args, name in [(("--unit", "DEPLOY"), "deploy.md"),
+                           (("--all-genres", "--unit", "THINK"), "thinking.md")]:
+            _, out, _ = run_tool("explain", repo, *args)
+            self.assertIn(name, out)
+            result = self._json(repo, *args)
+            self.assertEqual(len(result["units"]), 1)
+            self._unit(result, name)
+        self.assertEqual(len(self._json(repo, "--all-genres")["units"]), 2)
+
+    def test_doctrine_alone_does_not_claim_everything_is_checkable(self):
+        repo = self._repo({".claude/skills/thinking.md": THINKING})
+        _, out, _ = run_tool("explain", repo)
+        self.assertIn("No procedure-genre instructions", out)
+        self.assertNotIn("Every instruction", out)
+        self.assertEqual(self._json(repo)["units"], [])
+
+    def test_percentage_starts_at_twenty_and_larger_gaps_come_first(self):
+        long = DEPLOY + "".join("- Never overlook detail %d.\n" % i for i in range(10))
+        repo = self._repo({".claude/skills/a.md": DEPLOY, ".claude/skills/b.md": long})
+        _, out, _ = run_tool("explain", repo)
+        self.assertIn("20.0% of your procedural instructions are verifiable: 4 of 20.", out)
+        self.assertLess(out.index("b.md:"), out.index("a.md:"))
+
+    def test_percentage_above_the_report_floor_and_file_display_cap(self):
+        files = {".claude/skills/unit%02d.md" % i: DEPLOY for i in range(13)}
+        repo = self._repo(files)
+        _, out, _ = run_tool("explain", repo)
+        self.assertIn("40.0% of your procedural instructions are verifiable: 26 of 65.", out)
+        self.assertIn("1 more file", out)
+        self.assertNotIn("unit12.md:", out)
+        self.assertIn("unit11.md:", out)
+        self.assertEqual(len(self._json(repo)["units"]), 13)
+
+    def test_full_keeps_the_end_of_a_long_instruction(self):
+        text = "Always " + "consider the details " * 7 + "before deciding."
+        repo = self._repo({".claude/skills/long.md": DEPLOY + "- " + text + "\n"})
+        _, compact, _ = run_tool("explain", repo)
+        _, full, _ = run_tool("explain", repo, "--full")
+        self.assertIn("Always consider the details", compact)
+        self.assertNotIn("before deciding.", compact)
+        self.assertIn(text, full)
 
     def test_it_looks_where_report_looks(self):
         """Identity, not equality: the percentage being explained is report's, so the

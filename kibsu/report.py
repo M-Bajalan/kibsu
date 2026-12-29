@@ -57,6 +57,7 @@ PEER_MEDIAN_SCORER = "0.11.0"   # the scorer that median was measured with. The 
                             # fails while either half disagrees with evidence/ (it sat at 9.4,
                             # scorer 0.6.0, through three releases - CORRECTIONS.md, 2026-10-10).
 BACKTEST_N = 200            # how many commits question 5 replays, at most
+MIN_PROCEDURE_INSTRUCTIONS = 20  # below this, neither report nor explain judges a percentage
 BAD, WARN, OK, SKIP = "x", "!", "+", "?"
 CANNOT_RUN = 3              # exit code, same value and same meaning as in ns_check.py
 # SKIP is not a pass. A check that could not run must say so on its own line - printing one
@@ -254,7 +255,7 @@ def main():
     # 3 VERIFIABILITY --------------------------------------------------------------------
     if sk:
         p = sk["procedure_only"]
-        if p["instructions"] >= 20:
+        if p["instructions"] >= MIN_PROCEDURE_INSTRUCTIONS:
             pct = p["pct"]
             mark, cmp_ = verifiability_verdict(pct, a.peer_median)
             findings.append((mark, "Prove they followed",
